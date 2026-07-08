@@ -1,0 +1,35 @@
+[
+    {
+        "question": "What is Artificial Intelligence?",
+        "expected_answer": "Artificial Intelligence is a branch of computer science.",
+        "expected_sources": [
+            "sample.md"
+        ]
+    },
+    {
+        "question": "What does AI focus on?",
+        "expected_answer": "Building intelligent systems capable of learning.",
+        "expected_sources": [
+            "sample.md"
+        ]
+    },
+    {
+        "question": "How many players are there in a football team?",
+        "expected_answer": "Eleven players.",
+        "expected_sources": [
+            "football.md"
+        ]
+    },
+    {
+        "question": "Where did pizza originate?",
+        "expected_answer": "Italy.",
+        "expected_sources": [
+            "pizza.md"
+        ]
+    },
+    {
+        "question": "What is Quantum Computing?",
+        "expected_answer": "",
+        "expected_sources": []
+    }
+]
