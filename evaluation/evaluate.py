@@ -1,120 +1,109 @@
+"""
+Compares retrieval settings on evaluation/corpus. Runs locally: no API key,
+no Gemini calls.
+
+    uv run python -m evaluation.evaluate
+"""
+
 import json
+import logging
+import tempfile
+from pathlib import Path
+from statistics import mean
 
-import pandas as pd
+from app.embeddings.embedder import Embedder
+from app.ingestion.ingest import IngestionPipeline
+from app.optimization.adaptive_retrieval import choose_k
+from app.optimization.prompt_optimizer import compress_chunks
+from app.rag.prompt import PromptBuilder
+from app.retrieval import Retriever
+from app.vectorstore.database import VectorDatabase
 
-from app.retrieval.retriever import Retriever
+HERE = Path(__file__).parent
 
-from evaluation.metrics import RetrievalMetrics
+CONFIGS = {
+    "Fixed top-6": (lambda question: 6, False),
+    "Fixed top-3": (lambda question: 3, False),
+    "Adaptive": (choose_k, False),
+    "Adaptive + compression": (choose_k, True),
+}
 
 
-class RetrievalEvaluator:
+def normalize(text: str) -> str:
+    return " ".join(text.split()).lower()
 
-    def __init__(self):
 
-        self.retriever = Retriever()
+def run() -> list[dict]:
 
-        with open(
-            "evaluation/dataset.json",
-            "r",
-            encoding="utf-8",
-        ) as file:
+    samples = json.loads(
+        (HERE / "dataset.json").read_text(encoding="utf-8")
+    )
 
-            self.dataset = json.load(file)
+    embedder = Embedder()
+    tokenizer = embedder.model.tokenizer
+    rows = []
 
-    def evaluate(self):
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
 
-        rows = []
+        database = VectorDatabase(folder)
 
-        for sample in self.dataset:
-
-            retrieved = self.retriever.retrieve(
-
-                query=sample["question"],
-
-                k=3,
-            )
-
-            retrieved_sources = [
-
-                chunk["source"]
-
-                for chunk in retrieved
-            ]
-
-            recall = RetrievalMetrics.recall_at_k(
-
-                retrieved_sources,
-
-                sample["expected_sources"],
-            )
-
-            precision = RetrievalMetrics.precision_at_k(
-
-                retrieved_sources,
-
-                sample["expected_sources"],
-            )
-
-            hit_rate = RetrievalMetrics.hit_rate(
-
-                retrieved_sources,
-
-                sample["expected_sources"],
-            )
-
-            mrr = RetrievalMetrics.reciprocal_rank(
-
-                retrieved_sources,
-
-                sample["expected_sources"],
-            )
-
-            ndcg = RetrievalMetrics.ndcg_at_k(
-
-                retrieved_sources,
-
-                sample["expected_sources"],
-            )
-
-            rows.append({
-
-                "Question": sample["question"],
-
-                "Recall@3": round(recall, 3),
-
-                "Precision@3": round(precision, 3),
-
-                "HitRate": hit_rate,
-
-                "MRR": round(mrr, 3),
-
-                "nDCG": round(ndcg, 3),
-            })
-
-        dataframe = pd.DataFrame(rows)
-
-        dataframe.to_csv(
-
-            "evaluation/results.csv",
-
-            index=False,
+        IngestionPipeline(embedder, database).ingest_folder(
+            str(HERE / "corpus")
         )
 
-        print()
+        retriever = Retriever(embedder, database)
 
-        print("=" * 70)
+        for name, (pick_k, compress) in CONFIGS.items():
 
-        print(dataframe)
+            found, tokens, counts, rejected = [], [], [], []
 
-        print("=" * 70)
+            for sample in samples:
 
-        print()
+                question = sample["question"]
+                chunks = retriever.retrieve(question, k=pick_k(question))
 
-        print("Saved evaluation/results.csv")
+                if compress:
+                    chunks = compress_chunks(chunks)
+
+                if sample["evidence"] is None:
+                    rejected.append(not chunks)
+                    continue
+
+                evidence = normalize(sample["evidence"])
+
+                found.append(
+                    any(evidence in normalize(c["text"]) for c in chunks)
+                )
+                counts.append(len(chunks))
+                tokens.append(
+                    len(
+                        tokenizer.encode(
+                            PromptBuilder.build_prompt(question, chunks),
+                            verbose=False,
+                        )
+                    )
+                )
+
+            rows.append({
+                "setting": name,
+                "answer_in_prompt": f"{sum(found)}/{len(found)}",
+                "avg_chunks": round(mean(counts), 1),
+                "avg_prompt_tokens": round(mean(tokens)),
+                "off_topic_rejected": f"{sum(rejected)}/{len(rejected)}",
+            })
+
+    return rows
 
 
 if __name__ == "__main__":
 
-    evaluator = RetrievalEvaluator()
+    logging.disable(logging.INFO)
+    logging.getLogger("sentence_transformers").setLevel(logging.WARNING)
 
-    evaluator.evaluate()
+    results = run()
+
+    print("| " + " | ".join(results[0]) + " |")
+    print("|" + "---|" * len(results[0]))
+
+    for row in results:
+        print("| " + " | ".join(str(value) for value in row.values()) + " |")

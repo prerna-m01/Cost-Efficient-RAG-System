@@ -46,7 +46,15 @@ RETRIEVAL_DISTANCE_THRESHOLD = float(
     os.getenv("RETRIEVAL_DISTANCE_THRESHOLD", 0.80)
 )
 
+# Chunks further than this from the best match are left out of the prompt.
+COMPRESSION_MARGIN = float(
+    os.getenv("COMPRESSION_MARGIN", 0.15)
+)
+
 # Vector Store
-VECTOR_DATABASE_PATH = "data/database"
+VECTOR_DATABASE_PATH = os.getenv(
+    "VECTOR_DATABASE_PATH",
+    "data/database",
+)
 
 VECTOR_TABLE_NAME = "documents"

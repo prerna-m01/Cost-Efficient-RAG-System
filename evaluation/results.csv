@@ -1,6 +1,0 @@
-Question,Recall@3,Precision@3,HitRate,MRR,nDCG
-What is Artificial Intelligence?,1.0,1.0,1,1.0,1.0
-What does AI focus on?,1.0,1.0,1,1.0,1.0
-How many players are there in a football team?,1.0,1.0,1,1.0,1.0
-Where did pizza originate?,1.0,1.0,1,1.0,1.0
-What is Quantum Computing?,1.0,0.0,0,0.0,1.0
