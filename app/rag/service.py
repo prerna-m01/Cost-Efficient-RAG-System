@@ -2,6 +2,8 @@ import time
 
 from app.cache.query_cache import QueryCache
 from app.logger import logger
+from app.optimization.adaptive_retrieval import choose_k
+from app.optimization.prompt_optimizer import compress_chunks
 from app.rag.generator import Generator
 from app.rag.prompt import PromptBuilder
 from app.retrieval import Retriever
@@ -23,13 +25,13 @@ class RAGService:
     def ask(
         self,
         question: str,
-        k: int = 3,
+        k: int | None = None,
         source: str | None = None,
     ) -> dict:
 
         question = question.strip()
 
-        cached_response = self.cache.get(question)
+        cached_response = self.cache.get(question, k, source)
 
         if cached_response:
 
@@ -43,9 +45,11 @@ class RAGService:
 
         chunks = self.retriever.retrieve(
             query=question,
-            k=k,
+            k=k or choose_k(question),
             source=source,
         )
+
+        chunks = compress_chunks(chunks)
 
         retrieval_time = (
             time.perf_counter() - retrieval_start
@@ -75,6 +79,8 @@ class RAGService:
             self.cache.set(
                 question,
                 response,
+                k,
+                source,
             )
 
             return response
@@ -127,9 +133,14 @@ class RAGService:
             "total_latency": total_time,
         }
 
-        self.cache.set(
-            question,
-            final_response,
-        )
+        # A failed call must not be served from cache once Gemini recovers.
+        if not response.get("failed"):
+
+            self.cache.set(
+                question,
+                final_response,
+                k,
+                source,
+            )
 
         return final_response

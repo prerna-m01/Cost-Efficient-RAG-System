@@ -1,462 +1,128 @@
 # Cost-Efficient RAG System
 
-A **Retrieval-Augmented Generation (RAG)** application built with **FastAPI**, **LanceDB**, **Sentence Transformers**, and **Google Gemini**. The system retrieves relevant document chunks from a vector database and generates grounded responses while minimizing token usage and API costs through caching and adaptive retrieval.
+**A question-answering API over your own documents that sends fewer tokens to the LLM.** It retrieves only as much text as a question needs, trims it before the call, and never pays twice for the same answer.
 
----
+Built with FastAPI, LanceDB, Sentence Transformers and Google Gemini.
 
-## Features
+## Results
 
-- Document ingestion pipeline
-- Automatic text chunking
-- Semantic embeddings using BAAI/bge-small-en-v1.5
-- LanceDB vector database
-- Semantic retrieval
-- Metadata-based filtering
-- Google Gemini integration
-- Grounded prompt generation
-- Source citations
-- Query caching
-- Embedding caching
-- Adaptive Top-K retrieval
-- Prompt compression
-- Token usage tracking
-- Latency benchmarking
-- Evaluation framework
-- FastAPI REST API
-- Automated unit and integration tests
+Prompt size and retrieval quality on 26 answerable and 4 off-topic questions over four technical documents:
 
----
+| Setting | Answer text reached the prompt | Avg. chunks | Avg. prompt tokens | Off-topic questions rejected |
+|---|---|---|---|---|
+| Fixed top-6 | 24 / 26 | 4.8 | 795 | 4 / 4 |
+| Fixed top-3 | 22 / 26 | 2.8 | 551 | 4 / 4 |
+| Adaptive | 23 / 26 | 2.9 | 565 | 4 / 4 |
+| **Adaptive + compression** (default) | 22 / 26 | 2.2 | **475** | 4 / 4 |
 
-# Architecture
+The default sends **40% fewer prompt tokens than top-6**, at the cost of 2 of 26 answers, and 14% fewer than top-3 with the same number of answers found. Off-topic questions and repeated questions cost nothing, because Gemini is not called.
 
-```
-                        User
-                          │
-                          ▼
-                    FastAPI API
-                          │
-                          ▼
-                     RAG Service
-                          │
-        ┌─────────────────┴─────────────────┐
-        ▼                                   ▼
-   Query Cache                       Retriever
-                                          │
-                                          ▼
-                                   Embed Query
-                                          │
-                                          ▼
-                                     LanceDB
-                                          │
-                                          ▼
-                                Retrieved Chunks
-                                          │
-                                          ▼
-                                   Prompt Builder
-                                          │
-                                          ▼
-                                     Gemini LLM
-                                          │
-                                          ▼
-                         Answer + Citations + Metadata
+Reproduce it without an API key: `uv run python -m evaluation.evaluate`
+
+<details>
+<summary>How it is measured, and its limits</summary>
+
+- Each question has an evidence phrase copied from the source document. It counts as found when a retrieved chunk contains that phrase.
+- This measures retrieval, not the wording or correctness of Gemini's final answer.
+- Tokens are counted with the embedding model's tokenizer. Gemini's own counts will differ somewhat.
+- The set is small, and the questions were written for this project. Treat the results as a comparison between settings, not a general benchmark.
+- The documents in `evaluation/corpus` are a snapshot from [Strategix AI](https://github.com/prerna-m01/Strategix-AI).
+
+</details>
+
+## How it works
+
+```mermaid
+flowchart LR
+    Q[Question] --> C{In query cache?}
+    C -- yes --> A[Answer + citations]
+    C -- no --> K[Choose k: 2, 4 or 6]
+    K --> R[LanceDB vector search]
+    R --> T{Anything relevant?}
+    T -- no --> N[No relevant context found]
+    T -- yes --> P[Compress chunks]
+    P --> G[Gemini]
+    G --> A
 ```
 
----
+| Step | What it does | Code |
+|---|---|---|
+| **Query cache** | Returns a repeated question's answer from memory. Failed calls are never cached, and changing the documents clears it. | `app/cache/query_cache.py` |
+| **Adaptive retrieval** | Picks 2, 4 or 6 chunks from the wording of the question, using rules rather than an extra model call. | `app/optimization/adaptive_retrieval.py` |
+| **Relevance threshold** | Ignores distant matches. If nothing is left, it answers without calling Gemini. | `app/retrieval/retriever.py` |
+| **Prompt compression** | Drops chunks much weaker than the best match, and removes the text that neighbouring chunks repeat. | `app/optimization/prompt_optimizer.py` |
+| **Grounded prompt** | Tells Gemini to answer only from the retrieved text, and returns citations. | `app/rag/prompt.py` |
 
-# Project Structure
+## Run it
 
-```
-cost-efficient-rag/
-│
-├── app/
-│   ├── api/
-│   │   └── routes.py
-│   │
-│   ├── cache/
-│   │   ├── embedding_cache.py
-│   │   └── query_cache.py
-│   │
-│   ├── document_loader/
-│   │   ├── loader.py
-│   │   └── parser.py
-│   │
-│   ├── embeddings/
-│   │   └── embedder.py
-│   │
-│   ├── rag/
-│   │   ├── generator.py
-│   │   ├── prompt.py
-│   │   └── service.py
-│   │
-│   ├── schemas/
-│   │   ├── request.py
-│   │   └── response.py
-│   │
-│   ├── vectorstore/
-│   │   └── database.py
-│   │
-│   ├── retrieval.py
-│   ├── config.py
-│   └── logger.py
-│
-├── data/
-│   ├── database/
-│   └── documents/
-│
-├── evaluation/
-│   ├── benchmark.py
-│   ├── dataset.json
-│   ├── evaluate.py
-│   ├── metrics.py
-│   ├── results.csv
-│   └── README.md
-│
-├── tests/
-│
-├── main.py
-│
-├── pyproject.toml
-│
-└── README.md
-```
-
----
-
-# Technology Stack
-
-| Component | Technology |
-|------------|------------|
-| Backend | FastAPI |
-| Vector Database | LanceDB |
-| Embeddings | Sentence Transformers |
-| Embedding Model | BAAI/bge-small-en-v1.5 |
-| LLM | Google Gemini |
-| Evaluation | Python |
-| Testing | Pytest |
-
----
-
-# Installation
-
-Clone the repository
+You need Python 3.12, [uv](https://docs.astral.sh/uv/) and a [Gemini API key](https://aistudio.google.com/apikey).
 
 ```bash
-git clone https://github.com/yourusername/cost-efficient-rag.git
-
-cd cost-efficient-rag
-```
-
-Install dependencies
-
-```bash
+git clone https://github.com/prerna-m01/Cost-Efficient-RAG-System.git
+cd Cost-Efficient-RAG-System
 uv sync
 ```
 
-or
-
-```bash
-pip install -r requirements.txt
-```
-
----
-
-# Environment Variables
-
-Create a `.env`
+Create a `.env` file:
 
 ```
 GEMINI_API_KEY=your_api_key
-
-GEMINI_MODEL=gemini-2.5-flash
-
-EMBEDDING_MODEL=BAAI/bge-small-en-v1.5
 ```
 
----
-
-# Running the Application
-
-Start FastAPI
+Load the sample documents from `data/docs`, then start the API:
 
 ```bash
+uv run python -m app.ingestion.ingest
 uv run uvicorn main:app --reload
 ```
 
-Open
+Open http://127.0.0.1:8000/docs to try it. The embedding model is downloaded on first use.
 
-```
-http://127.0.0.1:8000/docs
-```
-
----
-
-# Ingest Documents
-
-Place documents inside
-
-```
-data/documents/
-```
-
-Run
-
-```bash
-uv run python -m app.ingestion
-```
-
----
-
-# Ask Questions
-
-POST
-
-```
-/ask
-```
-
-Example
-
-```json
-{
-    "question": "What is Artificial Intelligence?",
-    "k": 3
-}
-```
-
-Example Response
-
-```json
-{
-    "answer": "Artificial Intelligence is a branch of computer science that focuses on building intelligent systems capable of learning.",
-    "citations": [
-        {
-            "source": "sample.md",
-            "chunk_number": 0
-        }
-    ],
-    "retrieved_chunk_count": 1,
-    "model_name": "gemini-2.5-flash",
-    "token_usage": 224,
-    "latency_ms": 950
-}
-```
-
----
-
-# API Endpoints
+## API
 
 | Method | Endpoint | Description |
-|---------|----------|-------------|
-| GET | /health | Health Check |
-| POST | /ask | Ask Questions |
-| POST | /upload | Upload Documents |
-| GET | /documents | List Documents |
-| GET | /stats | Database Statistics |
+|---|---|---|
+| POST | `/ask` | Ask a question. Optional: `k` (fixed number of chunks) and `source` (search one document). |
+| POST | `/upload` | Add a PDF, HTML or Markdown document |
+| GET | `/documents` | List documents |
+| DELETE | `/documents/{filename}` | Remove a document from the index |
+| GET | `/stats` | Index statistics |
+| GET | `/health` | Health check |
 
----
-
-# Cost Optimization
-
-The project minimizes LLM costs using several strategies.
-
-## Query Cache
-
-Previously answered questions are served directly from cache.
-
----
-
-## Embedding Cache
-
-Repeated embedding generation is avoided.
-
----
-
-## Adaptive Retrieval
-
-Simple queries retrieve fewer chunks.
-
-```
-Simple Query
-
-↓
-
-Top-2
+```json
+POST /ask
+{ "question": "Where did pizza originate?" }
 ```
 
-Medium complexity
+The response contains `answer`, `citations`, `retrieved_chunk_count`, `model_name`, `token_usage` and `latency_ms`.
 
-↓
+## Configuration
 
-Top-4
+| Variable | Default | Purpose |
+|---|---|---|
+| `GEMINI_API_KEY` | required | Gemini access |
+| `GEMINI_MODEL` | `gemini-2.5-flash` | Model that writes answers |
+| `CHUNK_SIZE`, `CHUNK_OVERLAP` | 500, 100 | Chunking, in characters |
+| `RETRIEVAL_DISTANCE_THRESHOLD` | 0.80 | Matches further than this are ignored |
+| `COMPRESSION_MARGIN` | 0.15 | How much weaker than the best match a chunk may be |
 
-Complex
-
-↓
-
-Top-6
-
----
-
-## Prompt Compression
-
-Only highly relevant chunks are sent to the LLM.
-
----
-
-## Token Tracking
-
-Every response records
-
-- model name
-- token usage
-- latency
-
----
-
-# Evaluation
-
-Implemented Metrics
-
-- Precision@K
-- Recall@K
-- Hit Rate
-- Mean Reciprocal Rank (MRR)
-
-Benchmarking
-
-- Retrieval Latency
-- Generation Latency
-- Total Latency
-- Token Usage
-
-Run
+## Tests
 
 ```bash
-uv run python -m evaluation.evaluate
+uv run pytest -q
 ```
 
-Benchmark
+The tests use a fake embedding model and a fake Gemini, so they need no API key or network access.
 
-```bash
-uv run python -m evaluation.benchmark
-```
+## Limitations
 
----
+- The caches live in memory: they reset on restart and are not shared between processes.
+- There is no authentication or rate limiting, so don't expose the API publicly as it is.
+- Chunks are cut by character count, which can split a sentence across two chunks.
+- Deleting a document removes it from the index but leaves the file in `data/docs`, so the next upload indexes it again.
 
-# Testing
+## Author
 
-Run all tests
+**Prerna Mishra** · [GitHub](https://github.com/prerna-m01) · [LinkedIn](https://linkedin.com/in/prernamishra01)
 
-```bash
-uv run pytest -v
-```
-
-Example Output
-
-```
-13 passed
-```
-
-Covered Modules
-
-- Embedder
-- Vector Store
-- Retriever
-- Generator
-- RAG Service
-- FastAPI
-
----
-
-# Example Workflow
-
-```
-Upload Documents
-
-↓
-
-Chunking
-
-↓
-
-Embedding
-
-↓
-
-LanceDB Storage
-
-↓
-
-User Question
-
-↓
-
-Embedding Query
-
-↓
-
-Semantic Search
-
-↓
-
-Prompt Builder
-
-↓
-
-Gemini
-
-↓
-
-Grounded Answer
-
-↓
-
-Citations
-```
-
----
-
-# Future Improvements
-
-- Hybrid Retrieval (BM25 + Dense Retrieval)
-- Cross-Encoder Re-ranking
-- Multi-document summarization
-- Streaming responses
-- Authentication
-- Conversation memory
-- OCR support
-- PDF image extraction
-
----
-
-# Performance
-
-The system records
-
-- Retrieval latency
-- Generation latency
-- Total latency
-- Token usage
-- Cache hits
-
-for every request.
-
----
-
-# License
-
-MIT License
-
----
-
-# Author
-
-**Your Name**
-
-GitHub:
-
-https://github.com/prerna-m01
-
-LinkedIn:
-
-www.linkedin.com/in/prernamishra01
+Licensed under the [MIT License](LICENSE).

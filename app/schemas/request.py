@@ -15,11 +15,11 @@ class QuestionRequest(BaseModel):
         ],
     )
 
-    k: int = Field(
-        default=3,
+    k: int | None = Field(
+        default=None,
         ge=1,
         le=10,
-        description="Number of chunks to retrieve",
+        description="Number of chunks to retrieve; chosen from the question when omitted",
     )
 
     source: str | None = Field(

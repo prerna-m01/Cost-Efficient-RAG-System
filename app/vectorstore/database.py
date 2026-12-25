@@ -4,6 +4,7 @@ from typing import Any
 import lancedb
 import pyarrow as pa
 
+from app.config import VECTOR_DATABASE_PATH
 from app.logger import logger
 
 VECTOR_DIMENSION = 384
@@ -17,9 +18,9 @@ class VectorDatabase:
 
     TABLE_NAME = "documents"
 
-    def __init__(self):
+    def __init__(self, path: str = VECTOR_DATABASE_PATH):
 
-        db_path = Path("data/database")
+        db_path = Path(path)
 
         db_path.mkdir(
             parents=True,
@@ -59,6 +60,13 @@ class VectorDatabase:
             )
 
             self.create_table()
+
+    @staticmethod
+    def _source_filter(source: str) -> str:
+
+        escaped = source.replace("'", "''")
+
+        return f"source = '{escaped}'"
 
     def create_table(self):
         """
@@ -160,7 +168,7 @@ class VectorDatabase:
             )
 
             query = query.where(
-                f"source = '{source}'"
+                self._source_filter(source)
             )
 
         results = (
@@ -222,7 +230,7 @@ class VectorDatabase:
         before = self.table.count_rows()
 
         self.table.delete(
-            f"source = '{filename}'"
+            self._source_filter(filename)
         )
 
         after = self.table.count_rows()

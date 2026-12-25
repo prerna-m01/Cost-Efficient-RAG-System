@@ -9,11 +9,15 @@ class Retriever:
     from the vector database.
     """
 
-    def __init__(self):
+    def __init__(
+        self,
+        embedder: Embedder | None = None,
+        database: VectorDatabase | None = None,
+    ):
 
-        self.embedder = Embedder()
+        self.embedder = embedder or Embedder()
 
-        self.database = VectorDatabase()
+        self.database = database or VectorDatabase()
 
     def retrieve(
         self,
@@ -21,13 +25,6 @@ class Retriever:
         k: int = 5,
         source: str | None = None,
     ):
-
-        print("=" * 40)
-        print("Retriever is running")
-        print(f"Question: {query!r}")
-        print(f"k: {k}")
-        print(f"source: {source!r}")
-        print("=" * 40)
 
         embedding = self.embedder.embed_text(query)
 
@@ -37,16 +34,10 @@ class Retriever:
             source=source,
         )
 
-        print("Results from database:")
-        print(results)
-
         filtered = [
             row
             for row in results
             if row["_distance"] <= RETRIEVAL_DISTANCE_THRESHOLD
         ]
-
-        print("Results after threshold:")
-        print(filtered)
 
         return filtered

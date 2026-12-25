@@ -1,7 +1,7 @@
 import time
 from pathlib import Path
 
-from fastapi import APIRouter, File, UploadFile
+from fastapi import APIRouter, File, HTTPException, UploadFile
 
 from app.config import EMBEDDING_MODEL
 from app.ingestion.ingest import IngestionPipeline
@@ -9,15 +9,13 @@ from app.logger import logger
 from app.rag.service import RAGService
 from app.schemas.request import QuestionRequest
 from app.schemas.response import QuestionResponse
-from app.vectorstore.database import VectorDatabase
 
 router = APIRouter()
 
 rag = RAGService()
 
-db = VectorDatabase()
-
-db.open_table()
+# One shared connection, so searches see uploads and deletions at once.
+db = rag.retriever.database
 
 UPLOAD_DIRECTORY = Path("data/docs")
 
@@ -85,9 +83,17 @@ async def upload_document(
     file: UploadFile = File(...),
 ):
 
-    destination = (
-        UPLOAD_DIRECTORY / file.filename
-    )
+    # Keep only the name, so an upload cannot write outside the folder.
+    filename = Path((file.filename or "").replace("\\", "/")).name
+
+    if Path(filename).suffix.lower() not in {".pdf", ".html", ".md"}:
+
+        raise HTTPException(
+            status_code=400,
+            detail="Upload a .pdf, .html or .md file.",
+        )
+
+    destination = UPLOAD_DIRECTORY / filename
 
     with open(destination, "wb") as buffer:
 
@@ -95,19 +101,26 @@ async def upload_document(
             await file.read()
         )
 
-    pipeline = IngestionPipeline()
+    # Reuse the loaded model instead of loading it on every upload.
+    pipeline = IngestionPipeline(
+        embedder=rag.retriever.embedder,
+        database=db,
+    )
 
     pipeline.ingest_folder(
         str(UPLOAD_DIRECTORY)
     )
 
+    # Cached answers may be out of date now.
+    rag.cache.clear()
+
     logger.info(
-        f"Uploaded {file.filename}"
+        f"Uploaded {filename}"
     )
 
     return {
 
-        "message": f"{file.filename} uploaded successfully."
+        "message": f"{filename} uploaded successfully."
     }
 
 
@@ -132,6 +145,8 @@ def delete_document(
     deleted = db.delete_document(
         filename
     )
+
+    rag.cache.clear()
 
     return {
 

@@ -1,0 +1,81 @@
+# Strategix AI Architecture
+
+How the system is built, as implemented in this repository (updated December 2026).
+
+## Components
+
+```text
+Browser (React dashboard, same origin as the API)
+        │  /api/v1 — session in an HttpOnly cookie (or Bearer for scripts)
+        ▼
+FastAPI application (backend/app/main.py)
+        ├── Business REST APIs (companies, departments, employees, clients,
+        │   projects, campaigns, KPIs)
+        ├── Analytics API (/analytics/*) -> AnalyticsService -> AnalyticsRepository
+        ├── Revenue model (/ml/campaign-revenue/status, /estimate)
+        ├── Knowledge assistant (/ai/knowledge/query) -> hybrid search -> Claude
+        ├── Decision assistant (/ai/decision/query) -> LangGraph workflow -> Claude
+        ├── System status (/system/status), health (/health/live, /health/)
+        └── The built dashboard at "/" when FRONTEND_DIST is set (Docker)
+        ▼
+SQLAlchemy 2.0 ORM -> PostgreSQL (schema managed by Alembic)
+```
+
+## Backend layers
+
+Routers validate requests with Pydantic schemas and depend on `get_current_user`. Services hold business logic, repositories hold queries, and SQLAlchemy models map the tables (users, companies, departments, employees, clients, projects, campaigns, business_kpis).
+
+Errors: domain exceptions map to 404/409/400, validation failures return 422, and unhandled errors return a generic 500 while the traceback is logged server-side only. `/health/` returns 503 when the database is unreachable; `/health/live` reports only that the app is up.
+
+## Data
+
+`scripts/generate_demo_company.py` writes the fictional Corvane Group dataset to `datasets/raw/*.csv` (420 employees, 40 clients, 147 projects, 729 campaigns, 115 yearly KPIs, all USD, deterministic). `backend/app/etl/orchestrator.py` loads the files in dependency order; each step validates columns, transforms types and loads idempotently (existing natural keys are skipped). Ambiguous company or department names stop the load rather than guessing.
+
+`backend/app/etl/prepare_demo.py` runs at container start when `DEMO_SEED=true`: it loads the CSVs into an empty database and creates a read-only demo login.
+
+## Analytics
+
+Read-only aggregation queries group by primary keys, use outer joins where zero counts matter and order results deterministically. ROI is null when a budget is zero. The dashboard totals campaigns per channel and computes "return per $1 spent" from finished campaigns only, since running ones have not earned their full revenue.
+
+## Revenue model (ML)
+
+Predicts a campaign's revenue from budget, channel (`campaign_type`), `project_type` and the client's industry, learning only from finished campaigns. The model is a `GradientBoostingRegressor` on a log scale (`TransformedTargetRegressor`), scored on a held-out split next to a mean baseline (`DummyRegressor`). Estimates are served only when the model's MAE beats the baseline's; on the demo data R² is 0.72 versus −0.01. The estimate endpoint returns a likely range from the held-out actual/estimate ratios (10th to 90th percentile). The trained model is cached until the finished-campaign data changes.
+
+## Knowledge assistant (RAG)
+
+Documents (README, this file, dataset notes, module READMEs) and a document generated from the live business records are split by markdown section into passages. Each passage is indexed twice:
+
+- **Meaning:** a local embedding model (`BAAI/bge-small-en-v1.5` via fastembed, ONNX, no API key), vectors cached per passage.
+- **Keywords:** TF-IDF with light stemming and two-word phrases.
+
+Ranking is 75% meaning, 25% keywords. A passage with strong meaning similarity counts as relevant even without shared words; otherwise a keyword-coverage check applies, so unrelated questions return `no_context`. With an Anthropic API key, Claude writes the answer from the top passages; without one, or if the call fails, the best-matching lines are quoted. The knowledge base is built in the background at startup.
+
+## Decision assistant (multi-agent workflow)
+
+A LangGraph chain: router → analytics → forecast → knowledge → synthesis.
+
+- **Router:** Claude picks the specialists with structured output limited to the three known names; keyword rules are the fallback.
+- **Specialists:** call existing read-only functions only (AnalyticsService, the revenue model, the knowledge pipeline with business records); each catches its own failures.
+- **Synthesis:** Claude writes a direct answer, supporting facts and next steps from a digest of the findings (totals, return per channel, best and worst campaigns, latest department results). With no evidence it reports `insufficient_evidence` and Claude is not called. Without a key, a deterministic template is used.
+
+The response also carries per-step status and a report separating verified facts, retrieved evidence, predictions and rule-based recommendations.
+
+## Claude integration
+
+`backend/app/llm/claude.py` implements the `LLMProvider` interface on the Anthropic SDK: model `claude-opus-5-5` (configurable), effort `medium`, server-side refusal fallback, structured outputs for routing. Every failure (API error, refusal, truncation) raises `LLMError`, and every caller falls back to its deterministic behaviour. Tests use a fake client.
+
+## Frontend
+
+A React single-page app with hash routes. A sticky sidebar menu lists the dashboard (with its sections: summary, campaigns, yearly results, people, clients when it is open) and every other page, grouped as "Smart tools" (ask a question, get a recommendation, revenue forecast) and "More" (overview, system health). Brand name and colours come from `frontend/src/lib/brand.ts` and the `@theme` palette in `index.css`; the chart palette is checked for colour-blind separation.
+
+## Security
+
+- Passwords hashed with bcrypt; tokens are HS256 JWTs signed with `SECRET_KEY`.
+- The browser session is an HttpOnly, SameSite=Strict cookie scoped to `/api` (Secure when `COOKIE_SECURE=true`); the app never stores a token in page-readable storage. API clients may send a Bearer header instead.
+- The `Viewer` role (the public demo login) may read, ask and estimate but not create, change or delete records.
+- CORS allows only configured origins; request logs record method, path and status only.
+- Not yet done: role checks beyond Viewer, login rate limiting, secrets management beyond environment variables.
+
+## Deployment
+
+A multi-stage `Dockerfile` builds the dashboard and serves it from the API, bakes in the embedding model and runs as an unprivileged user. `scripts/start.sh` migrates, prepares the demo and starts uvicorn. `docker-compose.yml` runs the app with PostgreSQL locally; `render.yaml` deploys a web service and database on Render. CI (GitHub Actions) runs the backend tests against PostgreSQL, the frontend checks, and a Docker build.
