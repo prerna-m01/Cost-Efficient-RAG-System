@@ -11,15 +11,19 @@ from app.logger import logger
 
 class IngestionPipeline:
 
-    def __init__(self):
+    def __init__(
+        self,
+        embedder: Embedder | None = None,
+        database: VectorDatabase | None = None,
+    ):
 
         self.parser = DocumentParser()
 
         self.chunker = TextChunker()
 
-        self.embedder = Embedder()
+        self.embedder = embedder or Embedder()
 
-        self.database = VectorDatabase()
+        self.database = database or VectorDatabase()
 
         try:
             self.database.open_table()

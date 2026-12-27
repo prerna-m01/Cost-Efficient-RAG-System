@@ -12,18 +12,26 @@ class QueryCache:
 
         self.cache: dict[str, Any] = {}
 
-    def _hash(self, question: str) -> str:
+    def _hash(
+        self,
+        question: str,
+        k: int | None,
+        source: str | None,
+    ) -> str:
 
-        return hashlib.sha256(
-            question.strip().lower().encode()
-        ).hexdigest()
+        # k and source change the answer, so they are part of the key.
+        key = repr((question.strip().lower(), k, source))
+
+        return hashlib.sha256(key.encode()).hexdigest()
 
     def get(
         self,
         question: str,
+        k: int | None = None,
+        source: str | None = None,
     ):
 
-        key = self._hash(question)
+        key = self._hash(question, k, source)
 
         return self.cache.get(key)
 
@@ -31,9 +39,11 @@ class QueryCache:
         self,
         question: str,
         answer,
+        k: int | None = None,
+        source: str | None = None,
     ):
 
-        key = self._hash(question)
+        key = self._hash(question, k, source)
 
         self.cache[key] = answer
 

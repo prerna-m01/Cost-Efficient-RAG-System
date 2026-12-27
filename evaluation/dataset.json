@@ -1,35 +1,152 @@
 [
-    {
-        "question": "What is Artificial Intelligence?",
-        "expected_answer": "Artificial Intelligence is a branch of computer science.",
-        "expected_sources": [
-            "sample.md"
-        ]
-    },
-    {
-        "question": "What does AI focus on?",
-        "expected_answer": "Building intelligent systems capable of learning.",
-        "expected_sources": [
-            "sample.md"
-        ]
-    },
-    {
-        "question": "How many players are there in a football team?",
-        "expected_answer": "Eleven players.",
-        "expected_sources": [
-            "football.md"
-        ]
-    },
-    {
-        "question": "Where did pizza originate?",
-        "expected_answer": "Italy.",
-        "expected_sources": [
-            "pizza.md"
-        ]
-    },
-    {
-        "question": "What is Quantum Computing?",
-        "expected_answer": "",
-        "expected_sources": []
-    }
+  {
+    "question": "What model is used for embeddings?",
+    "source": "architecture.md",
+    "evidence": "BAAI/bge-small-en-v1.5"
+  },
+  {
+    "question": "How many employees are in the dataset?",
+    "source": "architecture.md",
+    "evidence": "420 employees"
+  },
+  {
+    "question": "What does the health endpoint return when the database is unreachable?",
+    "source": "architecture.md",
+    "evidence": "returns 503 when the database is unreachable"
+  },
+  {
+    "question": "How are passwords stored?",
+    "source": "architecture.md",
+    "evidence": "Passwords hashed with bcrypt"
+  },
+  {
+    "question": "What is the ranking split between meaning and keywords?",
+    "source": "architecture.md",
+    "evidence": "75% meaning, 25% keywords"
+  },
+  {
+    "question": "What can the Viewer role do?",
+    "source": "architecture.md",
+    "evidence": "may read, ask and estimate but not create"
+  },
+  {
+    "question": "When is ROI null?",
+    "source": "architecture.md",
+    "evidence": "ROI is null when a budget is zero"
+  },
+  {
+    "question": "Which steps make up the decision assistant chain?",
+    "source": "architecture.md",
+    "evidence": "router → analytics → forecast → knowledge → synthesis"
+  },
+  {
+    "question": "How does the revenue model compare with the baseline?",
+    "source": "architecture.md",
+    "evidence": "0.72 versus −0.01"
+  },
+  {
+    "question": "Why does the dashboard use finished campaigns only for return per $1 spent?",
+    "source": "architecture.md",
+    "evidence": "running ones have not earned their full revenue"
+  },
+  {
+    "question": "What happens when a company name is ambiguous during the load?",
+    "source": "architecture.md",
+    "evidence": "stop the load rather than guessing"
+  },
+  {
+    "question": "What does CI run?",
+    "source": "architecture.md",
+    "evidence": "runs the backend tests against PostgreSQL"
+  },
+  {
+    "question": "Who built the project?",
+    "source": "project_vision.md",
+    "evidence": "Prerna Mishra"
+  },
+  {
+    "question": "Which divisions does Corvane Group have?",
+    "source": "project_vision.md",
+    "evidence": "Creative Studio, Media & Performance"
+  },
+  {
+    "question": "What is the project's main design principle?",
+    "source": "project_vision.md",
+    "evidence": "trustworthiness is the project's main design principle"
+  },
+  {
+    "question": "Who is the platform built for?",
+    "source": "project_vision.md",
+    "evidence": "C-suite and senior leaders"
+  },
+  {
+    "question": "How many frontend tests are there?",
+    "source": "project_vision.md",
+    "evidence": "50 frontend tests"
+  },
+  {
+    "question": "Why was a fixed linear chain chosen over conditional or parallel edges?",
+    "source": "agents.md",
+    "evidence": "trivially unit-testable node-by-node"
+  },
+  {
+    "question": "What happens if no routing keyword matches?",
+    "source": "agents.md",
+    "evidence": "every specialist is activated"
+  },
+  {
+    "question": "How do agents communicate?",
+    "source": "agents.md",
+    "evidence": "single shared"
+  },
+  {
+    "question": "Why was no operations agent created?",
+    "source": "agents.md",
+    "evidence": "no operations or marketing-specific data source"
+  },
+  {
+    "question": "What happens if a specialist fails?",
+    "source": "agents.md",
+    "evidence": "cannot crash the whole graph"
+  },
+  {
+    "question": "How many failed logins are allowed per IP address and email?",
+    "source": "readme.md",
+    "evidence": "5 per IP address and email"
+  },
+  {
+    "question": "What is the daily limit on AI questions?",
+    "source": "readme.md",
+    "evidence": "200 a day"
+  },
+  {
+    "question": "How do I start the app with Docker?",
+    "source": "readme.md",
+    "evidence": "docker compose up --build"
+  },
+  {
+    "question": "Why is semantic search switched off on Render's free plan?",
+    "source": "readme.md",
+    "evidence": "to fit in 512 MB of memory"
+  },
+  {
+    "question": "What is the capital of Australia?",
+    "source": null,
+    "evidence": null
+  },
+  {
+    "question": "How do I bake sourdough bread?",
+    "source": null,
+    "evidence": null
+  },
+  {
+    "question": "Who won the 2018 World Cup?",
+    "source": null,
+    "evidence": null
+  },
+  {
+    "question": "What is the boiling point of mercury?",
+    "source": null,
+    "evidence": null
+  }
 ]

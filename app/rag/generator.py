@@ -54,6 +54,7 @@ class Generator:
                 "answer": "Failed to generate a response.",
                 "model": self.model,
                 "token_usage": 0,
+                "failed": True,
             }
 
         logger.info(
